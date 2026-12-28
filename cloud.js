@@ -245,7 +245,7 @@
   /* 로그인 창에 연결 오류를 짧게 보여 줌(무엇이 막혔는지 알 수 있게) */
   function fail(e) {
     const c = codeOf(e) || e?.name || '', m = document.getElementById('ck-err');
-    if (m) m.textContent = 'iCloud 연결 오류' + (c ? ': ' + c : '') + (e?.reason ? ' (' + String(e.reason).slice(0, 80) + ')' : '');
+    if (m) m.textContent = 'iCloud 연결 오류' + (c ? ': ' + c : '') + (e?.reason && e.reason !== c ? ' (' + String(e.reason).slice(0, 80) + ')' : '');
     showSignIn(true);
   }
   async function connect() {
