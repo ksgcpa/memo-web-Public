@@ -222,7 +222,7 @@ function fill(n) {
 function fixEmpty() { for (const e of bodyEl.querySelectorAll('p,li,h2,h3')) if (!e.firstChild) e.append(h('br')); }
 function info(n) { $('#info').textContent = when(n.c); }
 let opens = 0;   /* 메모를 연 횟수. 뒤로 넘어가는 도중에 다른 메모를 열었는지 알아내는 데 씀 */
-function open(id, focus) {
+function openNote(id, focus) {
   if (openId && openId !== id) leave();
   const n = S.notes.get(id); if (!n) return;
   openId = id; opens++; setFwd(null); fill(n); $('#page').scrollTop = 0; app.classList.add('open');
@@ -255,7 +255,7 @@ function newNote() {
   if (folder === 'trash') setFolder('all');
   if (query) { query = $('#q').value = ''; }
   leave(); const n = Store.create({ f: folder === 'all' || folder === 'trash' ? etcId() : folder }); S.fresh = n.id;
-  open(n.id, true); render(); 
+  openNote(n.id, true); render(); 
 }
 S.onremote = id => { if (id !== openId) return; const n = S.notes.get(id); clearTimeout(commitT); typing = false; if (!n || n.d) close(); else { const y = $('#page').scrollTop; fill(n); $('#page').scrollTop = y; } };
 S.onconflict = () => toast('다른 기기에서도 고친 메모라 이 기기 내용은 사본으로 남김');
@@ -369,11 +369,11 @@ rowsEl.addEventListener('click', e => {
   const d = e.target.closest('[data-do]');
   if (d) { const row = d.closest('.row'), id = row.dataset.id, r = d.getBoundingClientRect(); closeRow(d.dataset.do !== 'move'); act[d.dataset.do](id, r); return; }
   const f = e.target.closest('.face'); if (!f) return; if (quiet) { quiet = 0; return; } if (closeRow()) return;
-  open(f.parentNode.dataset.id);
+  openNote(f.parentNode.dataset.id);
 });
 rowsEl.addEventListener('keydown', e => {
   const row = e.target.closest('.row'); if (!row || e.target !== row.face) return;
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(row.dataset.id); }
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNote(row.dataset.id); }
   if (e.key === 'Delete') act[folder === 'trash' ? 'purge' : 'del'](row.dataset.id);
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const all = [...rowsEl.querySelectorAll('.row')]; all[all.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]?.face.focus(); }
 });
@@ -854,7 +854,7 @@ addEventListener('keydown', e => {
     if (!s) return; const { el } = s, W = innerWidth, f = fwd, ok = (f?.note && S.notes.get(f.note) && !S.notes.get(f.note).d) || f?.set, go = ok && (s.d > W * .35 || (s.d > 20 && s.v > .4)); s = null;
     el.offsetWidth; el.style.transition = '';
     NATIVE()?.slide(go ? 0 : W, go ? -0.26 * W : 0, .46);
-    if (go && f?.note) open(f.note); else if (go && f?.set) settings();
+    if (go && f?.note) openNote(f.note); else if (go && f?.set) settings();
     el.style.transform = ''; el.style.visibility = '';
     setTimeout(() => NATIVE()?.slideEnd(go ? 'under' : 'top'), 470);
   };
@@ -885,7 +885,7 @@ phoneQ.addEventListener('change', () => { closeSet(); closeRow(true); fit(); });
 { const tab = () => app.classList.toggle('tab', !phone() && !deskQ.matches); tab(); phoneQ.addEventListener('change', tab); deskQ.addEventListener('change', () => { closeSet(); tab(); }); }
 ex('defaultParagraphSeparator', 'p'); ex('styleWithCSS', false);
 Store.load(); render(); S.onchange('status');
-{ let id; try { id = localStorage.getItem('memo.open'); } catch {} if (id && S.notes.get(id) && !S.notes.get(id).d) { open(id); render(); } }
+{ let id; try { id = localStorage.getItem('memo.open'); } catch {} if (id && S.notes.get(id) && !S.notes.get(id).d) { openNote(id); render(); } }
 window.claude?.hot?.snapshot?.(() => { commit(); return {}; });
 document.fonts?.ready.then(fit);
 Store.connect().then(() => setTimeout(() => { if (S.ready) for (const n of [...S.notes.values()]) if (n.d && Date.now() - n.d > 30 * 864e5) purge(n.id); render(); }, 5000));

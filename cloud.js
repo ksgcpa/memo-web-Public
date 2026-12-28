@@ -248,6 +248,30 @@
     if (m) m.textContent = 'iCloud 연결 오류' + (c ? ': ' + c : '') + (e?.reason && e.reason !== c ? ' (' + String(e.reason).slice(0, 80) + ')' : '');
     showSignIn(true);
   }
+  /* 애플 로그인 창(팝업): 열렸는지·막혔는지·닫혔는지 로그인 칸에 적고, 막히면 직접 여는 버튼, 닫히면 로그인 버튼을 다시 눌리게 */
+  const wopen = (Window.prototype.open || window.open).bind(window);
+  let ctRef = null, goRef = null, popUrl = '', popFeat = '';
+  const note = t => { const m = document.getElementById('ck-err'); if (m) m.textContent = t; showSignIn(true); };
+  const reopenBtn = on => { const b = document.getElementById('ck-open'); if (b) b.hidden = !on; };
+  function watchPop(w) {
+    const t0 = Date.now(), iv = setInterval(() => {
+      if (signed) { clearInterval(iv); return; }
+      let closed = false; try { closed = w.closed; } catch {}
+      if (closed && Date.now() - t0 > 1500) { clearInterval(iv);
+        setTimeout(() => { if (signed) return; note('로그인 창이 닫혔음'); reopenBtn(true);
+          ctRef?.setUpAuth().then(u => goRef?.(u)).catch(() => {}); }, 1200); }
+    }, 500);
+  }
+  function openPop() {
+    const w = wopen(popUrl, 'ck-signin', popFeat);
+    if (!w) { note('로그인 창이 막혔음: 주소창 오른쪽 팝업 아이콘에서 허용'); reopenBtn(true); return null; }
+    try { w.focus(); } catch {}
+    note(''); reopenBtn(false); watchPop(w); return w;
+  }
+  window.open = function (url, name, feat) {
+    if (typeof url !== 'string' || !/^https:\/\/[^/]*apple\.com\//.test(url)) return wopen(url, name, feat);
+    popUrl = url; popFeat = feat || 'width=520,height=640'; return openPop();
+  };
   async function connect() {
     await first;
     if (!CFG.token || !window.CloudKit) { decided = true; status(); return; }
@@ -255,9 +279,10 @@
       CloudKit.configure({ containers: [{ containerIdentifier: CFG.container || 'iCloud.com.seunggu.memo', environment: CFG.env || 'production',
         apiTokenAuth: { apiToken: CFG.token, persist: true, signInButton: { id: 'apple-sign-in-button', theme: 'white-with-outline' }, signOutButton: { id: 'apple-sign-out-button', theme: 'black' } } }] });
       configured = true;
-      const ct = CloudKit.getDefaultContainer(); db = ct.privateCloudDatabase;
+      const ct = CloudKit.getDefaultContainer(); db = ct.privateCloudDatabase; ctRef = ct;
       const go = u => { signed = !!u; decided = true; showSignIn(!u); status();
         if (!u) setTimeout(() => { if (!signed && !document.querySelector('#apple-sign-in-button > *')) fail({ name: '로그인 버튼을 받지 못함' }); }, 2500); if (u) { later(0); ct.whenUserSignsOut().then(() => { signed = false; showSignIn(true); status(); waitIn(); }); } else waitIn(); };
+      goRef = u => { if (u) { reopenBtn(false); note(''); go(u); } };
       const waitIn = () => ct.whenUserSignsIn().then(go).catch(() => {});
       go(await ct.setUpAuth());
       /* 아이폰·아이패드에서 고치면 아이클라우드가 바로 알려 줌(되면). 안 되더라도 15초마다 받아옴 */
@@ -275,6 +300,7 @@
   setInterval(() => { if (!document.hidden) later(0); }, 15000);   /* 다른 기기에서 쓴 메모를 15초마다 받아옴 */
   addEventListener('DOMContentLoaded', () => {
     document.getElementById('ck-later')?.addEventListener('click', () => showSignIn(false));
+    document.getElementById('ck-open')?.addEventListener('click', () => { if (popUrl) openPop(); });
     document.querySelector('.sync')?.addEventListener('click', () => { if (configured && !signed) showSignIn(true); });   /* 왼쪽 아래 상태를 누르면 다시 로그인 창 */
     connect();
   });
