@@ -443,3 +443,16 @@ kbd{display:none!important}
 /* 버튼 밑에 뜨는 작은 창(점 세 개·우클릭 메뉴·Aa): 리퀴드 글라스처럼 비치고 흐리게, 가장자리에 빛 */
 .pop:not(.sheet):not(.panel):not(.mid){background:rgb(250 251 252/.7);-webkit-backdrop-filter:blur(22px) saturate(200%);backdrop-filter:blur(22px) saturate(200%);box-shadow:var(--rim),0 10px 32px rgb(20 24 32/.16)}
 :root[data-look=dark] .pop:not(.sheet):not(.panel):not(.mid){background:rgb(44 48 54/.62);box-shadow:var(--rim),0 12px 36px rgb(0 0 0/.5)}
+/* ── 꼼꼼 점검(픽셀로 잼)에서 찾은 어긋남 고침 ── */
+@media(min-width:700px){
+/* 점 세 개 버튼: 오른쪽 여백 15→12(감싼 칸의 안쪽 여백 3 없앰) */
+.tab #ed .tb{padding:0}
+/* '메모' 글씨 왼쪽 끝을 폴더 칩·메모 칸 왼쪽 끝(12)에 맞춤(글자 자체 여백 1.5) */
+.tab:not(.trash) #ltitle{transform:translateX(-1.5px)}
+/* '휴지통' 제목: 글자 모양 때문에 1px 오른쪽 → 칸 가운데로 */
+.tab.trash #ltitle{transform:translateX(-1px)}
+/* 돋보기: 검색창 가운데보다 1px 아래 → 가운데로 */
+.tab .find svg{transform:translateY(-1px)}
+/* 연동 '상태' 오른쪽 값: 다른 칸 값(13)보다 크던 15 → 13 */
+.tab #setb .box .sync{font-size:13px}
+}
