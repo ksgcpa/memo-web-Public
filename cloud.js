@@ -240,20 +240,27 @@
 
   /* 로그인 창: 로그인하지 않았을 때만 뜨고, '나중에'를 누르면 이 컴퓨터에만 저장하며 계속 씀 */
   function showSignIn(on) { const el = document.getElementById('ck'); if (el) el.hidden = !on; }
+  /* 로그인 창에 연결 오류를 짧게 보여 줌(무엇이 막혔는지 알 수 있게) */
+  function fail(e) {
+    const c = codeOf(e) || e?.name || '', m = document.getElementById('ck-err');
+    if (m) m.textContent = 'iCloud 연결 오류' + (c ? ': ' + c : '') + (e?.reason ? ' (' + String(e.reason).slice(0, 80) + ')' : '');
+    showSignIn(true);
+  }
   async function connect() {
     await first;
     if (!CFG.token || !window.CloudKit) { decided = true; status(); return; }
     try {
       CloudKit.configure({ containers: [{ containerIdentifier: CFG.container || 'iCloud.com.seunggu.memo', environment: CFG.env || 'production',
-        apiTokenAuth: { apiToken: CFG.token, persist: true, signInButton: { id: 'ck-in', theme: 'white-with-outline' }, signOutButton: { id: 'ck-out', theme: 'black' } } }] });
+        apiTokenAuth: { apiToken: CFG.token, persist: true, signInButton: { id: 'apple-sign-in-button', theme: 'white-with-outline' }, signOutButton: { id: 'apple-sign-out-button', theme: 'black' } } }] });
       configured = true;
       const ct = CloudKit.getDefaultContainer(); db = ct.privateCloudDatabase;
-      const go = u => { signed = !!u; decided = true; showSignIn(!u); status(); if (u) { later(0); ct.whenUserSignsOut().then(() => { signed = false; showSignIn(true); status(); waitIn(); }); } else waitIn(); };
+      const go = u => { signed = !!u; decided = true; showSignIn(!u); status();
+        if (!u) setTimeout(() => { if (!signed && !document.querySelector('#apple-sign-in-button > *')) fail({ name: '로그인 버튼을 받지 못함' }); }, 2500); if (u) { later(0); ct.whenUserSignsOut().then(() => { signed = false; showSignIn(true); status(); waitIn(); }); } else waitIn(); };
       const waitIn = () => ct.whenUserSignsIn().then(go).catch(() => {});
       go(await ct.setUpAuth());
       /* 아이폰·아이패드에서 고치면 아이클라우드가 바로 알려 줌(되면). 안 되더라도 15초마다 받아옴 */
       try { await ct.registerForNotifications(); ct.addNotificationListener(() => later(0)); } catch {}
-    } catch { decided = true; status(); }
+    } catch (e) { decided = true; fail(e); status(); }
   }
   addEventListener('online', () => { online = true; later(0); });
   addEventListener('offline', () => { online = false; status(); });

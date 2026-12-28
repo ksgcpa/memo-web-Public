@@ -1,7 +1,7 @@
 'use strict';
 /* 인터넷이 없어도 앱이 열리게 화면 파일을 이 컴퓨터에 두고, 사진·첨부(/_blob/아이디)는 이 컴퓨터 저장소(IndexedDB)에서 꺼내 줌 */
-const CACHE = 'memo-v1';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'store.js', 'cloud.js', 'config.js', 'font.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'memo-v2';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'store.js', 'cloud.js', 'config.js', 'font.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const blob = id => new Promise(ok => {

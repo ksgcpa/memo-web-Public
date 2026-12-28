@@ -16,7 +16,7 @@ const Look = (() => {
 </script>
 <link rel="stylesheet" href="app.css">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#000000">
-<style>#ck{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgb(0 0 0/.55)}#ck[hidden]{display:none}#ck>div{width:300px;padding:20px;border-radius:22px;background:var(--card);display:grid;gap:12px;justify-items:center}#ck h2{margin:0;font-size:18px;font-weight:700;line-height:24px}#ck-in{min-height:44px;display:grid;place-items:center}#ck-later{height:44px;width:100%;border-radius:22px;background:var(--soft);font-size:15px;font-weight:600}#ck-out{display:none}</style>
+<style>#ck{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgb(0 0 0/.55)}#ck[hidden]{display:none}#ck>div{width:300px;padding:20px;border-radius:22px;background:var(--card);display:grid;gap:12px;justify-items:center}#ck h2{margin:0;font-size:18px;font-weight:700;line-height:24px}#apple-sign-in-button{min-height:44px;display:grid;place-items:center}#ck-err{margin:0;font-size:13px;line-height:18px;color:var(--red);text-align:center}#ck-err:empty{display:none}#ck-later{height:44px;width:100%;border-radius:22px;background:var(--soft);font-size:15px;font-weight:600}#apple-sign-out-button{display:none}</style>
 </head>
 <body>
 <svg hidden><defs>
@@ -127,6 +127,6 @@ const Look = (() => {
 <script src="cloud.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
-<div id="ck" hidden><div><h2>iCloud 로그인</h2><div id="ck-in"></div><button id="ck-later">나중에</button></div></div><div id="ck-out"></div>
+<div id="ck" hidden><div><h2>iCloud 로그인</h2><div id="apple-sign-in-button"></div><p id="ck-err"></p><button id="ck-later">나중에</button></div></div><div id="apple-sign-out-button"></div>
 </body>
 </html>
