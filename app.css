@@ -437,7 +437,7 @@ kbd{display:none!important}
 }
 @media(hover:hover){.face:hover{background:var(--rowhov)}.tab .row.sel .face:hover{background:var(--chipon)}}
 /* 설정 글자 작게(칸 14, 오른쪽 값 13, 묶음 이름 12), 칸 높이 44(메모 목록 칸과 비슷한 비율) */
-@media(min-width:700px){.tab #setb .opt{font-size:14px;height:44px;gap:8px}.tab #setb .opt em{font-size:13px}.tab #setb .opt svg{width:18px;height:18px}.tab #setb .lab{font-size:12px;margin:20px 0 6px}}
+@media(min-width:700px){.tab #setb .opt{font-size:14px;height:44px;gap:8px}.tab #setb .opt em{font-size:13px}.tab #setb .opt svg{width:18px;height:18px}.tab #setb .lab{font-size:12px;line-height:16px;margin:22px 0 4px}}
 /* 파란색: 아이폰·아이패드 메모 앱 화면에 보이는 고른 폴더·메모 색(유리에 물든 색을 잰 값)과 같게 */
 :root{--chipon:#566e9a}
 /* 버튼 밑에 뜨는 작은 창(점 세 개·우클릭 메뉴·Aa): 리퀴드 글라스처럼 비치고 흐리게, 가장자리에 빛 */
