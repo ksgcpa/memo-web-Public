@@ -147,7 +147,9 @@
     if (k.startsWith('i-')) {
       const u = r.fields?.a?.value?.downloadURL;
       if (u && !(await iget('blobs', k.slice(2)))) { try { await iput('blobs', k.slice(2), await (await fetch(u.replace('${f}', 'a'))).blob()); } catch { return; } }
-      await put(k, { j: '', base: '', tag, dirty: false }); return;
+      await put(k, { j: '', base: '', tag, dirty: false });
+      for (const i of document.querySelectorAll(`img[src$="_blob/${k.slice(2)}"]`)) i.src = i.getAttribute('src');   /* 사진이 메모보다 늦게 오면 그때 다시 보여 줌 */
+      return;
     }
     const remote = await payload(r); if (remote == null) return;
     const mine = items.get(k), changed = [];
@@ -179,7 +181,7 @@
     let token = await iget('meta', 'token');
     for (let n = 0; n < 50; n++) {
       const res = await db.fetchRecordZoneChanges({ zoneID: ZONE, syncToken: token || undefined, resultsLimit: 200 });
-      if (res.hasErrors) { const e = res.errors[0]; if (codeOf(e) === 'ZONE_NOT_FOUND') { await db.saveRecordZones(ZONE); token = null; continue; } throw e; }
+      if (res.hasErrors) { const e = res.errors[0]; if (codeOf(e) === 'ZONE_NOT_FOUND') { await db.saveRecordZones(ZONE); token = null; continue; } if (token && n === 0) { token = null; continue; } throw e; }   /* 받은 위치표가 오래되어 거절되면 처음부터 다시 받음 */
       const z = res.zones?.[0]; if (!z) break;
       for (const r of z.records || []) {
         if (r.deleted) {
@@ -207,7 +209,7 @@
       const batch = [], sentJ = new Map();
       for (const k of keys.slice(i, i + 100)) {
         const it = items.get(k); if (!it?.dirty) continue;
-        const f = await fields(k, it); if (!f) continue;
+        const f = await fields(k, it); if (!f) { await put(k, { ...it, dirty: false }); continue; }   /* 이 컴퓨터에 사진 파일이 없으면 올릴 수 없으니 기다리지 않음 */
         if (k.startsWith('n-')) { const r = dict(it.j)?.r; if (r && !it.sent?.includes(r)) { it.sent = [...(it.sent || []), r].slice(-8); await put(k, it); } }
         batch.push({ ...record(k, it), fields: f }); sentJ.set(k, it.j);
       }
@@ -262,7 +264,12 @@
       try { await ct.registerForNotifications(); ct.addNotificationListener(() => later(0)); } catch {}
     } catch (e) { decided = true; fail(e); status(); }
   }
-  addEventListener('online', () => { online = true; later(0); });
+  let loading = null;
+  function loadKit() {
+    if (window.CloudKit || loading) return loading;
+    return loading = new Promise(ok => { const sc = document.createElement('script'); sc.src = 'https://cdn.apple-cloudkit.com/ck/2/cloudkit.js'; sc.onload = sc.onerror = () => { loading = null; ok(); }; document.head.append(sc); });
+  }
+  addEventListener('online', async () => { online = true; if (!db && CFG.token) { await loadKit(); if (window.CloudKit && !configured) connect(); } later(0); });
   addEventListener('offline', () => { online = false; status(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(0); });
   setInterval(() => { if (!document.hidden) later(0); }, 15000);   /* 다른 기기에서 쓴 메모를 15초마다 받아옴 */
@@ -271,5 +278,9 @@
     document.querySelector('.sync')?.addEventListener('click', () => { if (configured && !signed) showSignIn(true); });   /* 왼쪽 아래 상태를 누르면 다시 로그인 창 */
     connect();
   });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    /* 처음 켤 때는 sw.js가 아직 사진을 못 받아 줄 수 있음 → 받을 수 있게 되면 사진을 다시 불러옴 */
+    navigator.serviceWorker.addEventListener('controllerchange', () => { for (const i of document.querySelectorAll('img[src*="_blob/"]')) i.src = i.getAttribute('src'); });
+  }
 })();

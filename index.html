@@ -8,7 +8,7 @@
 /* 화면 밝기: 이 기기에서 고른 값(기본은 밝게)을 첫 화면이 그려지기 전에 정함 */
 const Look = (() => {
   const root = document.documentElement, sys = matchMedia('(prefers-color-scheme:dark)');
-  let v = 'light'; try { v = localStorage.getItem('memo.look') || v; } catch {}
+  let v = 'dark'; try { v = localStorage.getItem('memo.look') || v; } catch {}
   const apply = () => { const t = root.dataset.theme, w = v === 'auto' ? (t === 'dark' || t === 'light' ? t : sys.matches ? 'dark' : 'light') : v; if (root.dataset.look !== w) root.dataset.look = w; };
   apply(); sys.addEventListener('change', apply); new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   return { get: () => v, set(n) { v = n; try { localStorage.setItem('memo.look', n); } catch {} apply(); } };

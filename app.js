@@ -57,7 +57,7 @@ function figure(e, a) {
     Object.assign(e.dataset, { file: a.file, name: a.name || '파일', size: a.size || 0, type: a.type || '' }); e.classList.add('att');
     const ext = ((a.name || '').match(/\.([A-Za-z0-9]{1,5})$/)?.[1] || 'FILE').toUpperCase();
     e.append(h('i', {}, ext), h('span', {}, h('b', {}, a.name || '파일'), h('em', {}, fsize(+a.size || 0))));
-  } else if (/^[\w-]+$/.test(a.img || '')) { e.dataset.img = a.img; e.append(h('img', { src: '/_blob/' + a.img, alt: '사진', draggable: 'false' })); }
+  } else if (/^[\w-]+$/.test(a.img || '')) { e.dataset.img = a.img; e.append(h('img', { src: '_blob/' + a.img, alt: '사진', draggable: 'false' })); }
 }
 const fsize = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'MB' : n >= 1e3 ? Math.round(n / 1e3) + 'KB' : n + 'B';
 /* 목록·검색용 글 추출 */
@@ -725,7 +725,7 @@ async function attach() {
 $('#attach').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
 function openFile(f) {
   if (window.memoNative?.openFile) return memoNative.openFile(f.dataset.file, f.dataset.name).then(ok => { if (!ok) toast('파일을 아직 받지 못함. 잠시 뒤 다시 누르면 됨'); });
-  const a = h('a', { href: '/_blob/' + f.dataset.file, download: f.dataset.name || '파일', target: '_blank' }); document.body.append(a); a.click(); a.remove();
+  const a = h('a', { href: '_blob/' + f.dataset.file, download: f.dataset.name || '파일', target: '_blank' }); document.body.append(a); a.click(); a.remove();
 }
 /* 첨부 파일을 길게 누르면(0.5초) 메모에서 뺄 수 있음 */
 let heldFile = false;
