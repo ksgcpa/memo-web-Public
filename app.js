@@ -6,7 +6,7 @@ const sv = (tag, a) => { const e = document.createElementNS(SVG, tag); for (cons
 const icon = n => { const s = sv('svg', {}); s.append(sv('use', { href: '#i-' + n })); return s; };
 const phoneQ = matchMedia('(max-width:699px)'), phone = () => phoneQ.matches;
 /* 컴퓨터(마우스) 넓은 화면만 설정을 가운데 창으로. 폰은 옆으로 넘어가는 화면, 아이패드는 왼쪽 칸 안에서 설정·휴지통이 열림 */
-const deskQ = matchMedia('(min-width:1000px) and (not (pointer:coarse))');
+const deskQ = matchMedia('(max-width:0px)');
 const FW = 'Pretendard Variable';
 document.head.append(h('link', { rel: 'stylesheet', href: 'font.css' }));
 
