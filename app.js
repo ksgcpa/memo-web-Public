@@ -470,7 +470,7 @@ function noteMenu(id, at, top) {
   const n = S.notes.get(id), del = !!n.d;
   const list = del ? [['undo', '되살리기', () => act.restore(id)], ['del', '삭제', () => act.purge(id), 'red']]
     : [top ? null : ['pin', n.p ? '고정해제' : '고정', () => act.pin(id)], ['dir', '이동', () => act.move(id, at)], ['share', '공유', () => share(id)], ['del', '삭제', () => act.del(id), 'red']].filter(Boolean);  /* 점 3개 메뉴에는 고정이 없음 */
-  if (!phone()) return menu(list.map(x => item(...x)), at);
+  if (!phone()) return at.right - at.left ? pop(small(list), { left: at.left, right: at.right - 4, top: at.top, bottom: at.bottom }) : pop(small(list, 0, 'l'), at);
   /* 폭과 양 끝을 위의 공유·점 3개 칸에 맞춤 */
   const cap = $('.moreb').parentElement.getBoundingClientRect();
   if (window.memoNative) return memoNative.menu(list, [cap.left, cap.right, at.top, at.bottom], cap.width);
@@ -789,7 +789,7 @@ const run = {
   /* 아이패드: 왼쪽 목록을 숨기고 편집 칸을 화면 전체로(다시 누르면 목록이 돌아옴) */
   wide(b) { const on = app.classList.toggle('full'); if (on && app.classList.contains('set')) { app.classList.remove('set', 'intrash'); if (folder === 'trash') setFolder('all'); }   /* 넓게 볼 때 왼쪽 설정·휴지통 칸은 닫음 */ const e = $('.expb'); e.classList.toggle('shrink', on); e.querySelector('use').setAttribute('href', on ? '#i-shrink' : '#i-exp'); e.setAttribute('aria-label', on ? '목록 보기' : '넓게 보기'); },
   addTop: async () => { const f = await addFolder(); if (f) setFolder(f); }, addSub: async (up, b) => { const f = await addFolder(typeof up === 'string' ? up : b?.value || subBase || folder); if (f) setFolder(f); }, done() { commit(); document.activeElement?.blur(); }, settings, closeSet, leaveTrash, emptyTrash,
-  fmt: b => fmt(b.getBoundingClientRect()), ck: () => list('ck'), img: () => $('#file').click(), attach: () => attach(), draw: () => draw(),
+  fmt: b => { const r = b.getBoundingClientRect(); fmt({ left: r.left, right: r.left, top: r.top, bottom: r.bottom }); }, ck: () => list('ck'), img: () => $('#file').click(), attach: () => attach(), draw: () => draw(),
   pin: () => { commit(); if (S.fresh !== openId) act.pin(openId); }, share: () => share(openId),
   more: b => { commit(); const r = b.getBoundingClientRect(); noteMenu(openId, r, true); }
 };

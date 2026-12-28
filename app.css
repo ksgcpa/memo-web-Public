@@ -436,3 +436,10 @@ kbd{display:none!important}
 .tab.trash #scr{padding-top:6px}.tab.trash #rows .card:first-child{margin-top:0}
 }
 @media(hover:hover){.face:hover{background:var(--rowhov)}.tab .row.sel .face:hover{background:var(--chipon)}}
+/* 설정 글자 한 단계 작게(16→15, 오른쪽 값 15→14, 묶음 이름 14→13), 칸 높이 54→50 */
+@media(min-width:700px){.tab #setb .opt{font-size:15px;height:50px}.tab #setb .opt em{font-size:14px}.tab #setb .lab{font-size:13px}}
+/* 파란색: 아이폰·아이패드 메모 앱 화면에 보이는 고른 폴더·메모 색(유리에 물든 색을 잰 값)과 같게 */
+:root{--chipon:#566e9a}
+/* 버튼 밑에 뜨는 작은 창(점 세 개·우클릭 메뉴·Aa): 리퀴드 글라스처럼 비치고 흐리게, 가장자리에 빛 */
+.pop:not(.sheet):not(.panel):not(.mid){background:rgb(250 251 252/.7);-webkit-backdrop-filter:blur(22px) saturate(200%);backdrop-filter:blur(22px) saturate(200%);box-shadow:var(--rim),0 10px 32px rgb(20 24 32/.16)}
+:root[data-look=dark] .pop:not(.sheet):not(.panel):not(.mid){background:rgb(44 48 54/.62);box-shadow:var(--rim),0 12px 36px rgb(0 0 0/.5)}
