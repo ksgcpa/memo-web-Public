@@ -116,7 +116,25 @@
   }
   window.memoCloud = {
     text: () => problem || (!configured ? '이 기기에만 저장됨' : !signed ? 'iCloud 로그인 필요' : !online ? '오프라인, 이 기기에 저장됨'
-      : sending || [...items.values()].some(x => x.dirty) || gone.size ? '올리는 중' : 'iCloud와 동기화됨')
+      : sending || [...items.values()].some(x => x.dirty) || gone.size ? '올리는 중' : '연동됨'),
+    /* 메모 가져오기: 내보낸 파일(.json)을 골라 넣음. 이미 있는 메모는 건드리지 않아서 여러 번 해도 안전함(아이폰 앱과 같은 규칙) */
+    pick: () => new Promise((ok, no) => {
+      const i = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+      i.oncancel = () => ok(null);
+      i.onchange = async () => { try {
+        if (!i.files[0]) return ok(null);
+        const f = JSON.parse(await i.files[0].text()); if (f.app !== 'memo') throw err('bad_file'); await first;
+        if (f.settings) await setLocal('m-settings', deep(f.settings, recs.get('m-settings') || {}));
+        for (const x of f.images || []) { const k = 'i-' + x.id; if (!/^[\w-]+$/.test(x.id) || items.has(k)) continue;
+          const b = atob(String(x.d).replace(/^data:[^,]*,/, '')), u = Uint8Array.from(b, c => c.charCodeAt(0));
+          await iput('blobs', x.id, new Blob([u], { type: 'image/jpeg' })); gone.delete(k); await put(k, { j: '', dirty: true }); }
+        let n = 0;
+        for (const x of f.ink || []) if (!recs.has('k-' + x.id)) await setLocal('k-' + x.id, x.v);
+        for (const x of f.notes || []) if (!recs.has('n-' + x.id)) { await setLocal('n-' + x.id, x.v); n++; }
+        later(); ok(n);
+      } catch (e) { no(e); } };
+      i.click();
+    })
   };
 
   /* ── 아이클라우드 ── */
@@ -301,7 +319,7 @@
   addEventListener('DOMContentLoaded', () => {
     document.getElementById('ck-later')?.addEventListener('click', () => showSignIn(false));
     document.getElementById('ck-open')?.addEventListener('click', () => { if (popUrl) openPop(); });
-    document.querySelector('.sync')?.addEventListener('click', () => { if (configured && !signed) showSignIn(true); });   /* 왼쪽 아래 상태를 누르면 다시 로그인 창 */
+    document.addEventListener('click', e => { if (e.target.closest('.sync,[data-so=sync]') && configured && !signed) showSignIn(true); });   /* 폴더 화면의 연동 줄을 누르면 다시 로그인 창 */
     connect();
   });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

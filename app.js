@@ -79,6 +79,9 @@ function textOf(n) {
 }
 
 /* ── 상태 ── */
+/* 폰·아이패드(왼쪽 폴더 목록이 없는 화면): 하단바 메모·폴더·휴지통으로 나눔 */
+const mob = () => !deskQ.matches;
+let dirs = false, home = 'all', memoTop = 0;   /* dirs: 폴더 화면, home: 메모 화면에서 보던 폴더, memoTop: 그때의 스크롤 자리 */
 let folder = 'all', query = '', openId = null, dragging = false, stale = false;
 let wantF = window.memoPrefs?.folder || ''; try { wantF ||= localStorage.getItem('memo.folder') || ''; } catch {}
 const keepFolder = f => { try { f ? localStorage.setItem('memo.folder', f) : localStorage.removeItem('memo.folder'); } catch {} window.memoSavePref?.(f); };
@@ -90,7 +93,7 @@ const where = n => { let w = n.f, k = 0; while (w && !alive(w) && k++ < 50) w = 
 /* 폴더 id와 그 위의 모든 윗폴더(가까운 것부터). 단계 제한 없음 */
 const ups = id => { const out = []; let w = id, k = 0; while (w && k++ < 50) { out.push(w); w = upOf(w); } return out; };
 const inside = (n, id) => ups(where(n)).includes(id);
-const kids = up => Object.keys(S.meta.f).filter(id => alive(id) && upOf(id) === up).map(id => ({ id, name: S.meta.f[id].n, p: S.meta.f[id].p })).sort((a, b) => a.p - b.p);
+const kids = up => Object.keys(S.meta.f).filter(id => alive(id) && upOf(id) === up).map(id => ({ id, name: S.meta.f[id].n, p: S.meta.f[id].p })).sort((a, b) => (!up && a.name === '기타') - (!up && b.name === '기타') || a.p - b.p);   /* '기타'는 늘 맨 끝 */
 /* 전체에서 새로 쓴 메모가 들어갈 '기타' 폴더. 지웠으면 폴더 없이 둠 */
 const etc = () => kids('').find(f => f.name === '기타')?.id || (alive('etc') && !upOf('etc') ? 'etc' : '');
 /* 모든 폴더를 위에서부터 차례로. d는 깊이(0이 맨 위), kids는 하위폴더가 있는지 */
@@ -120,9 +123,12 @@ function sorted(ns) {
   const ix = new Map(S.meta.order.map((id, i) => [id, i]));
   return ns.sort((a, b) => (ix.get(a.id) ?? -1) - (ix.get(b.id) ?? -1) || b.c - a.c);
 }
+/* 폴더를 아직 모르는 메모(다른 기기에서 받는 중)가 안 보이는 일이 없게 '기타'(없으면 첫 폴더)에 보여 줌 */
+const looseAt = () => etc() || kids('')[0]?.id || '';
 function visible() {
-  let ns = folder === 'trash' ? [...S.notes.values()].filter(n => n.d) : live().filter(n => folder === 'all' || inside(n, folder));
-  const q = query.trim().toLowerCase(); if (q) ns = ns.filter(n => textOf(n).low.includes(q));
+  const q = query.trim().toLowerCase(), all = folder === 'all' || (q && mob()), lo = folder === looseAt();   /* 검색은 모든 폴더에서 찾음 */
+  let ns = folder === 'trash' ? [...S.notes.values()].filter(n => n.d) : live().filter(n => all || inside(n, folder) || (lo && !where(n)));
+  if (q) ns = ns.filter(n => textOf(n).low.includes(q));
   return sorted(ns);
 }
 
@@ -134,7 +140,8 @@ function mkRow(id) {
   el.fill = n => {
     const key = day0(Date.now()); if (el.n === n && el.key === key) return; el.n = n; el.key = key;
     const x = textOf(n);
-    const time = n.d ? 'D-' + (Math.max(0, 30 - Math.floor((Date.now() - n.d) / 864e5)) || 'Day') : when(n.c);
+    const left = Math.max(0, 30 - Math.floor((Date.now() - n.d) / 864e5)), time = n.d ? 'D-' + (left || 'Day') : when(n.c);
+    t.classList.toggle('near', !!n.d && left <= 3);
     if (b.textContent !== x.title) b.textContent = x.title;
     if (t.textContent !== time) t.textContent = time;
   };
@@ -152,6 +159,8 @@ function render(move) {
   /* 마지막에 보던 폴더를 앱을 다시 열어도 그대로 엶(폴더 목록이 늦게 와도 기다렸다가 엶, 지워진 폴더면 모든 메모) */
   if (wantF && folder === 'all') { if (alive(wantF)) { folder = wantF; wantF = ''; } else if (S.ready) { wantF = ''; keepFolder(''); } }
   if (folder !== 'all' && folder !== 'trash' && !alive(folder)) folder = 'all';
+  if (folder === 'all' && !wantF && mob()) folder = kids('')[0]?.id || 'all';   /* 전체 보기 없음: 늘 맨 위 폴더 하나가 골라져 있음 */
+  if (folder !== 'trash') home = folder;
   if (dragging) { stale = true; return; }
   const view = visible(), trash = folder === 'trash', pin = trash ? [] : view.filter(n => n.p), rest = trash ? view : view.filter(n => !n.p);
   const now = [folder, ...pin.map(n => n.id), '|', ...rest.map(n => n.id)].join();
@@ -173,7 +182,7 @@ function render(move) {
   renderNav();
 }
 function emptyView() {
-  const [a, b] = query ? ['찾는 메모가 없음', ''] : folder === 'trash' ? ['휴지통이 비어 있음', ''] : S.status === 'load' && !S.ready ? ['불러오는 중', ''] : ['', ''];
+  const [a, b] = query ? ['찾는 메모가 없음', ''] : folder === 'trash' ? ['', ''] : S.status === 'load' && !S.ready ? ['불러오는 중', ''] : ['', ''];
   return h('div', { class: 'empty' }, a ? h('b', {}, a) : null, b || null);   /* 안내 문구 없음: 메모가 없으면 빈 화면 */
 }
 let navSig = '', subBase = '';
@@ -181,20 +190,20 @@ function renderNav() {
   rehome();
   const fs = tree(), cnt = { all: 0 };
   for (const n of live()) { cnt.all++; for (const u of ups(where(n))) cnt[u] = (cnt[u] || 0) + 1; }
-  const bin = [...S.notes.values()].some(n => n.d), sig = JSON.stringify([fs, cnt, folder, bin, [...folds]]); if (sig === navSig) return; navSig = sig;
+  const bin = [...S.notes.values()].some(n => n.d), sig = JSON.stringify([fs, cnt, folder, bin, [...folds], dirs, query ? 1 : 0, mob()]); renderDirs(fs); if (sig === navSig) return; navSig = sig;
   /* 맨 위 줄은 맨 위 폴더들. 폴더를 고르면 그 폴더의 하위폴더가 바로 아래 새 줄로 나오고, 하위폴더를 고르면 그 아래 줄이 또 생김(단계마다 한 줄) */
   const path = alive(folder) ? ups(folder).reverse() : [], top = path[0] || folder;
-  const levels = path.filter(p => kids(p).length);                 /* 하위폴더가 있는 고른 폴더마다 한 줄 */
+  const levels = query && mob() ? [] : path.filter(p => kids(p).length);                 /* 하위폴더가 있는 고른 폴더마다 한 줄 */
   subBase = folder;
-  const chip = (id, name, on) => h('button', { 'data-fd': id, class: on ? 'on' : '' }, name), add = (a, label, text) => h('button', { 'data-act': a, class: 'add', 'aria-label': label }, icon('plus'), text);
+  const chip = (id, name, on) => h('button', { 'data-fd': id, class: on ? 'on' : '' }, name), tabOf = (id, name, on) => h('button', { 'data-fd': id, class: on ? 'on' : '' }, h('span', {}, name));
   const rowEl = i => { const id = i ? 'subs' + (i + 1) : 'subs'; let r = $('#' + id);
     if (!r) { r = h('div', { id, class: 'chips sub' }); (i ? rowEl(i - 1) : $('#chips')).after(r); }
     return r; };
   const keep = [$('#chips').scrollLeft, ...levels.map((_, i) => rowEl(i).scrollLeft)];
-  /* 맨 위 줄에는 '전체' 칩이 없음: 아무 폴더도 고르지 않으면 모든 메모가 보이고, 고른 폴더를 한 번 더 누르면 풀림 */
-  $('#chips').replaceChildren(...fs.filter(f => !f.sub).map(f => chip(f.id, f.name, f.id === top)), add('addTop', '새 폴더', ''));
-  levels.forEach((p, i) => { const r = rowEl(i); r.hidden = false; r.dataset.up = p; r.style.setProperty('--k', String(0.9 ** (i + 1)));   /* 단계마다 바로 위 줄의 90% 크기 */
-    r.replaceChildren(...kids(p).map(f => chip(f.id, f.name, path.includes(f.id))), Object.assign(add('addSub', '새 하위폴더', ''), { value: p })); r.scrollLeft = keep[i + 1]; });
+  /* 맨 위 줄은 파일 앱과 같은 글자 탭(고른 폴더 밑에 밑줄) */
+  $('#chips').replaceChildren(...fs.filter(f => !f.sub).map(f => tabOf(f.id, f.name, f.id === top))); $('#chips').hidden = !fs.length;
+  levels.forEach((p, i) => { const r = rowEl(i); r.hidden = false; r.dataset.up = p; r.style.setProperty('--k', String(0.9 ** i));   /* 첫 줄은 42, 그 아래는 단계마다 바로 위 줄의 90% 크기(파일 앱과 같음) */
+    r.replaceChildren(...kids(p).map(f => chip(f.id, f.name, path.includes(f.id)))); r.scrollLeft = keep[i + 1]; });
   for (let i = levels.length; ; i++) { const r = $('#' + (i ? 'subs' + (i + 1) : 'subs')); if (!r) break; if (i) r.remove(); else { r.hidden = true; r.replaceChildren(); } }
   $('#chips').scrollLeft = keep[0];
   /* 넓은 화면 폴더 목록: 단계마다 들여 쓰고, 하위폴더가 있으면 꺾쇠로 접고 펼침 */
@@ -205,9 +214,86 @@ function renderNav() {
   $('#nav').replaceChildren(line({ id: 'all', name: '전체', d: 0 }), ...shown.map(line), h('button', { class: 'nv add', 'data-act': 'addTop' }, icon('plus'), h('span', {}, '새 폴더')));
   $('.foot [data-fd=trash]').classList.toggle('on', folder === 'trash');
   app.classList.toggle('trash', folder === 'trash'); $('.emptyb').hidden = folder !== 'trash' || !bin;
-  $('#ltitle').textContent = folder === 'trash' ? '휴지통' : '메모';
+  app.classList.toggle('dirs', dirs && folder !== 'trash');
+  const on = folder === 'trash' ? 'trash' : dirs ? 'dirs' : 'memo'; $('#ltitle').textContent = { trash: '휴지통', dirs: '폴더', memo: '메모' }[on]; $('#ltitle').dataset.t = on;
+  for (const b of $('#tabs').children) { b.classList.toggle('on', b.dataset.tab === on); b.setAttribute('aria-current', String(b.dataset.tab === on)); }
 }
-function setFolder(f) { closeRow(); if (f !== 'trash') app.classList.remove('intrash');   /* 휴지통을 다른 길(새 메모 등)로 나가도 '휴지통 안' 표시가 남지 않게 */
+/* ── 폴더 화면: 폴더 목록(만들기·이름 변경·삭제·순서)과 화면·가져오기·연동 ── */
+let editing = false, armed = '', dirSig = '', dirDrag = false, dirAt = 0;   /* armed: 빼기를 한 번 누른 폴더 */
+const LOOKS = [['light', '밝게'], ['dark', '어둡게'], ['auto', '기기 설정대로']];
+function renderDirs(fs = tree()) {
+  if (!mob() || dirDrag) return;
+  const sig = JSON.stringify([fs, [...folds], editing, armed, Look.get()]); if (sig === dirSig) return; dirSig = sig;
+  let hide = -1; const shown = fs.filter(f => { if (hide >= 0 && f.d > hide) return false; hide = f.kids && folds.has(f.id) ? f.d : -1; return true; });
+  const line = f => { const fixed = f.d === 0 && f.name === '기타', box = h('div', { class: 'dr' + (f.d ? ' sub' : ''), 'data-fd': f.id, role: 'button', tabindex: '0', style: `--d:${Math.min(f.d, 6)}` }, icon('dir'), h('span', {}, f.name));
+    if (editing && !fixed) box.append(h('button', { class: 'dk', 'data-dk': 'pen', 'aria-label': '이름 변경' }, icon('pen1')),
+      h('button', { class: 'dk red' + (armed === f.id ? ' arm' : ''), 'data-dk': 'del', 'aria-label': '폴더 삭제' }, armed === f.id ? '삭제 확인' : icon('minus')), h('i', { class: 'grip', 'aria-label': '순서 바꾸기' }, icon('grip')));
+    if (!editing && f.kids) box.append(h('button', { class: 'dfold' + (folds.has(f.id) ? '' : ' open'), 'data-dk': 'fold', 'aria-label': folds.has(f.id) ? '펼치기' : '접기' }, icon('next')));
+    return box; };
+  const opt = (k, name, val, go) => h(go ? 'button' : 'div', { class: 'so', 'data-so': k }, h('span', {}, name), val, go ? icon('next') : null);
+  const y = $('#dirs').scrollTop;
+  $('#dirs').replaceChildren(h('div', { class: 'dcard', id: 'dlist' }, ...shown.map(line)), editing ? '' : h('div', { class: 'dcard' },
+    opt('look', '화면', h('em', {}, LOOKS.find(x => x[0] === Look.get())?.[1] || ''), true),
+    (window.memoNative || window.memoCloud)?.pick ? opt('import', '메모 가져오기', null, true) : null,
+    opt('sync', '연동', h('em', { class: 'sync' }, h('span', {})))));
+  $('#dirs').scrollTop = y; $('.editb').textContent = editing ? '완료' : '편집'; $('.editb').classList.toggle('go', editing); app.classList.toggle('dedit', editing);
+  S.onchange('status');
+}
+/* 하단바로 화면 바꾸기. 메모 화면은 보던 폴더와 자리 그대로 돌아옴 */
+function setPage(p) {
+  const now = folder === 'trash' ? 'trash' : dirs ? 'dirs' : 'memo'; disarm();
+  if (p === now) { if (p === 'memo') scr.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  closeRow(); $('#q').blur(); if (now === 'memo') memoTop = scr.scrollTop;
+  if (query) { query = ''; $('#q').value = ''; }
+  editing = false; dirs = p === 'dirs'; folder = p === 'trash' ? 'trash' : home; if (folder !== 'trash' && folder !== 'all' && !alive(folder)) folder = 'all';
+  if (p === 'dirs') $('#dirs').scrollTop = 0;
+  render(); scr.scrollTop = p === 'memo' ? memoTop : 0;
+}
+const setPage2memo = () => { if (dirs || folder === 'trash') setPage('memo'); };   /* 단축키로 검색할 때 */
+/* 두 번 눌러야 지워지는 버튼(폴더 빼기·휴지통 비우기)을 처음 상태로 */
+function disarm() { if (armed) { armed = ''; renderDirs(); } const b = $('.emptyb'); if (b.classList.contains('arm')) { b.classList.remove('arm'); b.textContent = '비우기'; } }
+function dropFolder(id) { const up = upOf(id); Store.patchMeta({ f: { [id]: { del: 1 } } }); if (ups(folder).includes(id)) { folder = up || 'all'; keepFolder(up); } render(); }
+/* 고르는 작은 메뉴(정렬·화면): 지금 값에 체크 */
+function pickMenu(b, opts, now, set) {
+  const r = b.getBoundingClientRect();
+  if (window.memoNative) return memoNative.pickMenu(opts.map(x => ({ t: x[1], on: x[0] === now })), r).then(i => { if (i >= 0) set(opts[i][0]); });
+  return pop(h('div', { class: 'nmenu l ck2' }, ...opts.map(([k, s]) => { const e = h('button', { class: 'opt', onclick() { shut(); set(k); } }, h('span', {}, s)); if (k === now) e.append(icon('ok')); return e; })), { left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setPage(b.dataset.tab); });
+$('#dirs').addEventListener('click', async e => {
+  const so = e.target.closest('[data-so]');
+  if (so) { if (so.dataset.so === 'look') pickMenu(so, LOOKS, Look.get(), v => { Look.set(v); renderDirs(); }); if (so.dataset.so === 'import') bringIn(); return; }
+  const row = e.target.closest('.dr'), k = e.target.closest('[data-dk]')?.dataset.dk; if (!row) return disarm(); const id = row.dataset.fd;
+  if (k === 'fold') { setFold(id, folds.has(id)); navSig = ''; return renderNav(); }
+  if (k === 'pen') { armed = ''; renderDirs(); return renameFolder(id); }
+  if (k === 'del') { if (armed !== id) { armed = id; dirAt = Date.now(); renderDirs(); } else if (Date.now() - dirAt > TWO) { armed = ''; dropFolder(id); } return; }
+  if (armed) return disarm(); if (editing) return;
+  dirs = false; setFolder(id);
+});
+async function renameFolder(id) { const was = S.meta.f[id]?.n; if (!was) return; const n = await ask('이름 변경', '', '저장', 'go', was); if (n && n !== was && alive(id)) Store.patchMeta({ f: { [id]: { n } } }); render(); }
+/* 편집 중 오른쪽 두 줄을 끌어 같은 단계 안에서 순서를 바꿈. 하위 폴더는 같이 움직이고 '기타'는 늘 맨 끝 */
+{ let s = null; const box = $('#dirs');
+  const shift = () => { let to = s.from; const t = s.top + s.dy, b2 = t + s.h;   /* 끄는 묶음의 앞쪽 끝이 다른 묶음의 가운데를 넘으면 자리를 바꿈 */
+    s.blocks.forEach((b, i) => { if (i < s.from && t < b.top + b.h / 2) to = Math.min(to, i); if (i > s.from && b2 > b.top + b.h / 2) to = Math.max(to, i); }); s.to = to;
+    s.blocks.forEach((b, i) => { const y = i === s.from ? s.dy : i > s.from && i <= to ? -s.h : i < s.from && i >= to ? s.h : 0; for (const r of b.rows) r.style.transform = y ? `translate3d(0,${y}px,0)` : ''; }); };
+  box.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.grip'); if (!g || s || e.button) return; e.preventDefault(); armed = ''; renderDirs();
+    const id = g.closest('.dr').dataset.fd, up = upOf(id), all = [...$('#dlist').children], blocks = [];
+    for (const f of kids(up)) { if (!up && f.name === '기타') continue; const i = all.findIndex(r => r.dataset.fd === f.id); if (i < 0) continue; const rows = [all[i]]; for (let j = i + 1; j < all.length && ups(all[j].dataset.fd).includes(f.id); j++) rows.push(all[j]);
+      blocks.push({ id: f.id, rows, top: rows[0].offsetTop, h: rows.length * rows[0].offsetHeight }); }
+    const from = blocks.findIndex(b => b.id === id); if (from < 0) return;
+    s = { pid: e.pointerId, y: e.clientY, sc: box.scrollTop, dy: 0, from, to: from, blocks, top: blocks[from].top, h: blocks[from].h }; dirDrag = true; navigator.vibrate?.(8);
+    try { box.setPointerCapture(e.pointerId); } catch {} $('#dlist').classList.add('mv'); for (const r of blocks[from].rows) r.classList.add('up');
+  });
+  box.addEventListener('pointermove', e => { if (!s || e.pointerId !== s.pid) return; const lo = s.blocks[0].top - s.top, last = s.blocks.at(-1), hi = last.top + last.h - s.h - s.top; s.dy = Math.max(lo, Math.min(hi, e.clientY - s.y + box.scrollTop - s.sc)); shift(); });
+  const up = e => { if (!s || (e.pointerId !== undefined && e.pointerId !== s.pid)) return; const t = s; s = null; if (e.type === 'pointercancel') t.to = t.from;
+    /* 놓은 자리로 부드럽게 간 뒤 순서를 저장 */
+    const a = t.blocks, y = t.to > t.from ? a.slice(t.from + 1, t.to + 1).reduce((v, b) => v + b.h, 0) : -a.slice(t.to, t.from).reduce((v, b) => v + b.h, 0);
+    a.forEach((b, i) => { const q = i === t.from ? y : i > t.from && i <= t.to ? -t.h : i < t.from && i >= t.to ? t.h : 0; for (const r of b.rows) { if (i === t.from) r.classList.remove('up'); r.style.transform = q ? `translate3d(0,${q}px,0)` : ''; } });
+    setTimeout(() => { dirDrag = false; dirSig = ''; if (t.to !== t.from) { const ids = a.map(b => b.id), [x] = ids.splice(t.from, 1); ids.splice(t.to, 0, x); const f = {}; ids.forEach((id, i) => { if (alive(id)) f[id] = { p: i + 1 }; }); Store.patchMeta({ f }); } navSig = ''; render(); }, 240); };
+  for (const k of ['pointerup', 'pointercancel']) box.addEventListener(k, up);
+  box.addEventListener('touchmove', e => { if (s && e.cancelable) e.preventDefault(); }, { passive: false }); }
+function setFolder(f) { closeRow(); if (mob() && query) { clearTimeout(qT); query = ''; $('#q').value = ''; }
   if (f === 'trash' && query) { query = ''; $('#q').value = ''; } folder = f; wantF = ''; if (f !== 'trash') keepFolder(f === 'all' ? '' : f); scr.scrollTop = 0; render(); for (const b of document.querySelectorAll('#list .chips .on')) { const p = b.parentNode, x = b.offsetLeft - p.offsetLeft, to = x - 20 < p.scrollLeft ? x - 20 : x + b.offsetWidth + 20 > p.scrollLeft + p.clientWidth ? x + b.offsetWidth + 20 - p.clientWidth : null; if (to !== null) p.scrollTo({ left: to, behavior: 'smooth' }); } if (!phone() && openId && !visible().some(n => n.id === openId)) close(); }
 
 /* ── 메모 열기·저장 ── */
@@ -252,7 +338,7 @@ function close() {
   try { localStorage.removeItem('memo.open'); } catch {}
 }
 function newNote() {
-  if (folder === 'trash') setFolder('all');
+  if (folder === 'trash' || dirs) { if (mob()) setPage('memo'); else setFolder('all'); }
   if (query) { query = $('#q').value = ''; }
   leave(); const n = Store.create({ f: folder === 'all' || folder === 'trash' ? etcId() : folder }); S.fresh = n.id;
   openNote(n.id, true); render(); 
@@ -268,6 +354,19 @@ S.onchange = (what, code) => {
   const em = rowsEl.querySelector('.empty'); if (em && !query && folder !== 'trash') em.replaceWith(emptyView());
 };
 
+/* ── 두 번 눌러 지우기 ── 첫 번째 누름에 '삭제 확인'으로 바뀌고 두 번째에 실행. 다른 곳을 누르거나 메뉴를 닫으면 처음으로.
+   너무 빠른 두 번째 누름(잘못 눌린 것)은 넘김 */
+const TWO = 350;
+const sure = s => s.replace(/^.*(삭제|빼기)$/, '$1') + ' 확인';
+let armB = null, armT = '', armAt = 0;
+const armTx = b => b.querySelector('span') || b;
+function armOff() { if (!armB) return; const b = armB; armB = null; b.classList.remove('sure'); armTx(b).textContent = armT; }
+function twice(b) {
+  if (armB === b) { if (Date.now() - armAt <= TWO) return false; armOff(); return true; }
+  armOff(); armB = b; armT = armTx(b).textContent; armAt = Date.now(); armTx(b).textContent = sure(armT); b.classList.add('sure'); navigator.vibrate?.(8); return false;
+}
+document.addEventListener('pointerdown', e => { if (armB && !armB.contains(e.target)) armOff(); }, true);
+
 /* ── 메모 동작 ── */
 let toastT;
 function toast(msg) {
@@ -280,8 +379,8 @@ const act = {
     if (id === openId) { commit(); if (S.fresh === id) return close(); }
     Store.patch(id, { d: Date.now() }); if (id === openId) close(); render(true);
   },
-  restore(id) { Store.patch(id, { d: 0 }); if (id === openId) close(); render(true); toast('되살림'); },
-  async purge(id) { if (await ask('메모를 완전히 삭제하시겠습니까?', '삭제한 메모는 복구할 수 없습니다.', '삭제', 'bad')) { purge(id, true); render(true); } },
+  restore(id) { Store.patch(id, { d: 0 }); if (id === openId) close(); render(true); toast('복원함'); },
+  purge(id) { purge(id, true); render(true); },
   move(id, at) { moveMenu(id, at); },
   to(id, f) {
     if (!S.notes.has(id) || S.notes.get(id).f === f) return;
@@ -304,8 +403,8 @@ let g = null, opened = null, quiet = 0;
 const L = 78, R = 148;
 function acts(row) {
   if (row.l) return; const t = folder === 'trash';
-  const b = (c, d, i, s) => h('button', { class: c, 'data-do': d, tabindex: '-1' }, icon(i), s), pinned = S.notes.get(row.dataset.id)?.p;
-  row.l = h('div', { class: 'acts l' }, t ? b('a', 'restore', 'undo', '되살리기') : b('a', 'pin', 'pin', pinned ? '고정해제' : '고정'));
+  const b = (c, d, i, s) => h('button', { class: c, 'data-do': d, tabindex: '-1' }, icon(i), h('span', {}, s)), pinned = S.notes.get(row.dataset.id)?.p;
+  row.l = h('div', { class: 'acts l' }, t ? b('a', 'restore', 'undo', '복원') : b('a', 'pin', 'pin', pinned ? '고정해제' : '고정'));
   row.r = h('div', { class: 'acts r' }, ...(t ? [b('d', 'purge', 'del', '삭제')] : [b('m', 'move', 'dir', '이동'), b('d', 'del', 'del', '삭제')]));
   row.prepend(row.l, row.r); row.R = t ? L : R; row.x = 0;
 }
@@ -318,7 +417,7 @@ function slide(row, x, go) {
   if (!go && full !== row.full) { row.full = full; row.r.classList.toggle('full', full); if (full) navigator.vibrate?.(8); }
 }
 function closeRow(now) {
-  const r = opened; if (!r) return false; opened = null; slide(r, 0, !now);
+  const r = opened; if (!r) return false; opened = null; if (armB && r.contains(armB)) armOff(); slide(r, 0, !now);
   setTimeout(() => { if (opened !== r && g?.row !== r) wipe(r); }, now ? 0 : 440); return true;
 }
 function wipe(r) { r.l?.remove(); r.r?.remove(); r.l = r.r = null; r.full = false; r.face.classList.remove('go'); r.face.style.transform = ''; r.x = 0; }
@@ -326,7 +425,8 @@ function settle(row, v) {
   const x = row.x;
   if (row.full) {
     const id = row.dataset.id, d = x < 0 ? (folder === 'trash' ? 'purge' : 'del') : folder === 'trash' ? 'restore' : 'pin'; opened = null;
-    if (x < 0 && d === 'del') { slide(row, -row.w, true); row.r.style.width = '100%'; setTimeout(() => { wipe(row); act.del(id); }, 200); }
+    /* 끝까지 밀어도 바로 지우지 않음: 열린 크기로 돌아와 '삭제 확인' 버튼을 내놓음(파일 앱과 같음) */
+    if (x < 0) { row.full = false; row.r.classList.remove('full'); opened = row; slide(row, -row.R, true); row.r.style.width = row.R + 'px'; twice(row.r.querySelector('.d')); }
     else { slide(row, 0, true); setTimeout(() => { wipe(row); act[d](id); }, 240); }
     return;
   }
@@ -367,14 +467,14 @@ rowsEl.addEventListener('touchmove', e => { if (g?.mode === 'drag' && e.cancelab
 rowsEl.addEventListener('dragstart', e => e.preventDefault());
 rowsEl.addEventListener('click', e => {
   const d = e.target.closest('[data-do]');
-  if (d) { const row = d.closest('.row'), id = row.dataset.id, r = d.getBoundingClientRect(); closeRow(d.dataset.do !== 'move'); act[d.dataset.do](id, r); return; }
+  if (d) { if (d.classList.contains('d') && !twice(d)) return; const row = d.closest('.row'), id = row.dataset.id, r = d.getBoundingClientRect(); closeRow(d.dataset.do !== 'move'); act[d.dataset.do](id, r); return; }
   const f = e.target.closest('.face'); if (!f) return; if (quiet) { quiet = 0; return; } if (closeRow()) return;
   openNote(f.parentNode.dataset.id);
 });
 rowsEl.addEventListener('keydown', e => {
   const row = e.target.closest('.row'); if (!row || e.target !== row.face) return;
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNote(row.dataset.id); }
-  if (e.key === 'Delete') act[folder === 'trash' ? 'purge' : 'del'](row.dataset.id);
+  if (e.key === 'Delete') { const id = row.dataset.id, del = () => act[folder === 'trash' ? 'purge' : 'del'](id); ask('메모를 삭제하시겠습니까?', '', '삭제', 'bad').then(y => { if (y) del(); }); }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const all = [...rowsEl.querySelectorAll('.row')]; all[all.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]?.face.focus(); }
 });
 rowsEl.addEventListener('contextmenu', e => {
@@ -390,7 +490,7 @@ scr.addEventListener('wheel', e => {
 }, { passive: false });
 
 function lift() {
-  const row = g.row, id = g.id; if (folder === 'trash') { if (g.mouse) g = null; return; }
+  const row = g.row, id = g.id; if (folder === 'trash') { if (!g.mouse) { const r = row.getBoundingClientRect(); quiet = 1; navigator.vibrate?.(12); noteMenu(id, { left: g.x, right: g.x, top: r.top, bottom: r.bottom }); } g = null; return; }
   const r = row.getBoundingClientRect(), card = row.parentNode;
   closeRow(true); g.mode = 'drag'; dragging = true; quiet = 1; navigator.vibrate?.(12);
   g.H = r.height; g.card = card; g.rows = [...card.children]; g.from = g.to = g.rows.indexOf(row); g.off = g.y - r.top; g.offx = g.x - r.left; g.left = r.left;
@@ -461,14 +561,14 @@ function pull(p) {
   const up = () => { if (!on) return; on = false; p.style.transition = ''; if (d > 70) { p.style.transform = 'translateY(100%)'; shut(); } else p.style.transform = ''; };
   p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
 }
-const item = (i, s, fn, cls = '') => h('button', { class: 'it ' + cls, onclick() { shut(); fn(); } }, icon(i), h('span', {}, s));
+const item = (i, s, fn, cls = '') => h('button', { class: 'it ' + cls, onclick(e) { if (cls === 'red' && !twice(e.currentTarget)) return; shut(); fn(); } }, icon(i), h('span', {}, s));
 const menu = (items, at, title) => pop(h('div', {}, title ? h('p', { class: 'mt' }, title) : null, h('div', { class: 'grp' }, ...items)), phone() ? null : at);
 /* 누른 버튼 밑에 뜨는 작은 목록. 메모 메뉴와 폴더 메뉴가 같은 모양을 씀 */
-const small = (list, w = 0, cls = '') => h('div', { class: 'nmenu ' + cls, style: `min-width:${w}px` }, ...list.map(([i, s, fn, c]) => h('button', { class: 'opt ' + (c || ''), onclick() { shut(); fn(); } }, icon(i), h('span', {}, s))));
+const small = (list, w = 0, cls = '') => h('div', { class: 'nmenu ' + cls, style: `min-width:${w}px` }, ...list.map(([i, s, fn, c]) => h('button', { class: 'opt ' + (c || ''), onclick(e) { if (c === 'red' && !twice(e.currentTarget)) return; shut(); fn(); } }, icon(i), h('span', {}, s))));
 /* 메모 하나에 대한 메뉴: 누른 버튼 바로 아래에 뜸. 폰은 폭을 글자에 맞춘 작은 목록 */
 function noteMenu(id, at, top) {
   const n = S.notes.get(id), del = !!n.d;
-  const list = del ? [['undo', '되살리기', () => act.restore(id)], ['del', '삭제', () => act.purge(id), 'red']]
+  const list = del ? [['undo', '복원', () => act.restore(id)], ['del', '삭제', () => act.purge(id), 'red']]
     : [top ? null : ['pin', n.p ? '고정해제' : '고정', () => act.pin(id)], ['dir', '이동', () => act.move(id, at)], ['share', '공유', () => share(id)], ['del', '삭제', () => act.del(id), 'red']].filter(Boolean);  /* 점 3개 메뉴에는 고정이 없음 */
   if (!phone()) return at.right - at.left ? pop(small(list), { left: at.left, right: at.right - 4, top: at.top, bottom: at.bottom }) : pop(small(list, 0, 'l'), at);
   /* 폭과 양 끝을 위의 공유·점 3개 칸에 맞춤 */
@@ -500,67 +600,45 @@ function ask(title, text, ok, cls = 'go', input) {
   box ? (box.focus(), box.select()) : phone() ? el.focus() : go.focus(); return p;
 }
 async function addFolder(up = '') {
-  const n = await ask(up ? '새 하위폴더' : '새 폴더', up ? `'${S.meta.f[up].n}' 폴더 안에 만듭니다.` : '', '만들기', 'go', ''); if (!n) return null;
-  const id = Store.uid(); Store.patchMeta({ f: { [id]: { n, p: Date.now(), ...(up ? { u: up } : {}) } } }); render(); return id;
+  const n = await ask('새 폴더', '', '만들기', 'go', ''); if (!n) return null;
+  const id = Store.uid(); Store.patchMeta({ f: { [id]: { n, p: Date.now(), ...(up ? { u: up } : {}) } } }); if (up) setFold(up, true); navSig = ''; render(); return id;
 }
 function folderMenu(f, at) {
-  const back = fn => async () => { await fn(); render(); };
   const list = [
     ['plus', '하위 폴더', () => run.addSub(f.id)],
-    ['pen', '이름 변경', back(async () => { const n = await ask('이름 변경', '', '저장', 'go', f.name); if (n) Store.patchMeta({ f: { [f.id]: { n } } }); })],
-    ['del', '폴더 삭제', back(async () => {
-      const has = kids(f.id).length, up = upOf(f.id);
-      if (await ask(`'${f.name}' 폴더를 삭제하시겠습니까?`, (has ? '하위폴더도 함께 삭제됩니다. ' : '') + `안에 있던 메모는 삭제되지 않고 ${up ? '상위 폴더' : '기타'}로 옮겨집니다.`, '삭제', 'bad')) { Store.patchMeta({ f: { [f.id]: { del: 1 } } }); if (ups(folder).includes(f.id)) setFolder(up || 'all'); }
-    }), 'red']];
-  if (window.memoNative && phone()) return memoNative.menu(list, [at.left, null, at.top, at.bottom], 0);
+    ['pen', '이름 변경', () => renameFolder(f.id)],
+    ['del', '폴더 삭제', () => dropFolder(f.id), 'red']].filter((x, i) => !i || f.d || f.name !== '기타');   /* '기타'는 이름과 자리가 고정 */
+  if (window.memoNative) return memoNative.menu(list, [at.left, null, at.top, at.bottom], 0);
   pop(small(list, 0, 'l'), { left: at.left, right: at.left, top: at.top, bottom: at.bottom });
 }
-/* 설정: 폰은 옆으로 넘어가는 화면, 넓은 화면은 가운데 창 */
-const setEl = $('#set');
 const sortNow = () => ['manual', 'name', 'edit'].includes(S.meta.sort) ? S.meta.sort : 'recent';
 function setSort(k) { Store.patchMeta(k === 'manual' && !S.meta.order.length ? { sort: k, order: live().sort((a, b) => b.c - a.c).map(n => n.id) } : { sort: k }); render(true); }
-/* 아이패드 앱: 설정은 화면 가운데 뜨는 진짜 유리 창(아이폰 앱이 그림). 고른 것은 여기로 돌아와 그대로 적용됨 */
-const setState = () => { const t = [...S.notes.values()].filter(n => n.d).length; return { trash: t ? `${t}개` : '비어 있음', sort: sortNow(), look: Look.get(), status: document.querySelector('.sync span')?.textContent || (window.memoNative?.text() || ''), canImport: !!window.memoNative }; };
-window.memoSet = k => {
-  if (k === 'trash') { setFolder('trash'); return setState(); }
-  if (k === 'import') { bringIn(); return setState(); }
-  const [a, v] = k.split(':');
-  if (a === 'sort') setSort(v); else if (a === 'look') Look.set(v);
-  return setState();
-};
+/* 컴퓨터 화면의 설정 창. 폰·아이패드는 폴더 화면 아래와 정렬 버튼에 나눠 둠 */
 function settings() {
   const pick = (now, opts, set) => { const box = h('div', { class: 'box', role: 'radiogroup' }, ...opts.map(([k, s]) => { const ok = icon('ok'); ok.classList.add('ok'); return h('button', { class: 'opt' + (now() === k ? ' on' : ''), role: 'radio', 'aria-checked': String(now() === k), onclick(e) { set(k); for (const b of box.children) { const me = b === e.currentTarget; b.classList.toggle('on', me); b.setAttribute('aria-checked', String(me)); } } }, h('span', {}, s), ok); })); return box; };
   const lab = s => h('p', { class: 'lab', role: 'heading', 'aria-level': '2' }, s);
-  const inst = h('div', { class: 'box', hidden: '' }), page = !deskQ.matches, trash = [...S.notes.values()].filter(n => n.d).length;
+  const inst = h('div', { class: 'box', hidden: '' }), trash = [...S.notes.values()].filter(n => n.d).length;
   const body = [
-    h('div', { class: 'box' }, h('button', { class: 'opt', onclick: () => { if (page) goTrash(); else { shut(); setFolder('trash'); } } }, h('span', {}, '휴지통'), h('em', {}, trash ? `${trash}개` : '비어 있음'), icon('next'))),
+    h('div', { class: 'box' }, h('button', { class: 'opt', onclick: () => { shut(); setFolder('trash'); } }, h('span', {}, '휴지통'), h('em', {}, trash ? `${trash}개` : '비어 있음'), icon('next'))),
     lab('정렬'), pick(sortNow, [['name', '제목'], ['recent', '생성일'], ['edit', '편집일']], setSort),
     lab('화면'), pick(() => Look.get(), [['light', '밝게'], ['dark', '어둡게'], ['auto', '기기 설정대로']], Look.set),
     lab('연동'), h('div', { class: 'box' }, h('div', { class: 'opt' }, h('span', {}, '상태'), h('em', { class: 'sync' }, h('span', {}))),
       window.memoNative ? h('button', { class: 'opt', onclick: bringIn }, h('span', {}, '메모 가져오기'), icon('next')) : null), inst];
-  if (page && app.classList.contains('full')) run.wide();
-  if (page) { $('#setb').replaceChildren(...body); $('#setb').scrollTop = 0; $('#q').blur(); for (const e of [app, setEl, $('#setb'), document.scrollingElement]) if (e) e.scrollLeft = 0; setEl.style.transform = ''; app.classList.add('set'); }
-  else pop(h('div', {}, h('div', { class: 'shead line' }, h('b', {}, '설정'), h('button', { onclick: () => shut() }, '완료')), ...body), null, 'panel');
+  pop(h('div', {}, h('div', { class: 'shead line' }, h('b', {}, '설정'), h('button', { onclick: () => shut() }, '완료')), ...body), null, 'panel');
   S.onchange('status');
   desk?.install?.state().then(s => { if (s === 'available') { inst.hidden = false; inst.append(h('button', { class: 'opt acc', onclick: () => desk.install.request().catch(() => toast('설치하지 못함')) }, h('span', {}, '이 컴퓨터에 앱으로 설치'))); } }).catch(() => {});
 }
 /* 아이폰 앱에서만: 웹앱에서 쓰던 메모를 파일로 가져옴 */
 async function bringIn() {
-  try { const n = await memoNative.pick(); if (n !== null) toast(n ? `메모 ${n}개를 가져옴` : '새로 가져올 메모가 없음'); }
+  try { const n = await (window.memoNative || window.memoCloud).pick(); if (n !== null) toast(n ? `메모 ${n}개를 가져옴` : '새로 가져올 메모가 없음'); }
   catch { toast('메모 파일이 아니라서 가져오지 못함'); }
 }
-const closeSet = () => { if (app.classList.contains('set')) setFwd({ set: 1 }); app.classList.remove('set', 'intrash'); };
-/* 설정에서 휴지통으로 들어가면 뒤로 눌렀을 때 설정으로 돌아옴 */
-function goTrash() {
-  const li = $('#list'); setFolder('trash'); li.style.transition = 'none'; app.classList.add('intrash'); li.offsetWidth; li.style.transition = ''; app.classList.remove('set');
-}
-function leaveTrash() {
-  if (!app.classList.contains('intrash')) return setFolder('all');
-  settings(); setTimeout(() => { app.classList.remove('intrash'); if (folder === 'trash') setFolder('all'); }, 380);
-}
-async function emptyTrash() {
+const leaveTrash = () => setFolder('all');
+let emptyAt = 0;
+function emptyTrash() {
   const ids = [...S.notes.values()].filter(n => n.d).map(n => n.id); if (!ids.length) return;
-  if (!await ask('휴지통을 비우시겠습니까?', `메모 ${ids.length}개가 완전히 삭제되며 복구할 수 없습니다.`, '비우기', 'bad')) return;
+  const b = $('.emptyb'); if (!b.classList.contains('arm')) { emptyAt = Date.now(); b.classList.add('arm'); b.textContent = '비우기 확인'; return; }   /* 한 번 더 눌러야 비워짐 */
+  if (Date.now() - emptyAt <= TWO) return; disarm();
   for (const id of ids) if (S.notes.get(id)?.d) purge(id, true);
   render(true);
 }
@@ -572,7 +650,7 @@ async function emptyTrash() {
     el.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) clearTimeout(t); });
     for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, () => clearTimeout(t));
     el.addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
-    el.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); const hit = !held && fd(e); if (hit) { held = e.pointerType === 'touch'; folderMenu(...hit); } });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); const hit = !held && fd(e); if (hit) { held = e.pointerType === 'touch'; folderMenu(hit[0], held ? hit[1] : { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }); }   /* 마우스 오른쪽 버튼은 누른 자리에 */ });
   }
 }
 async function share(id) {
@@ -787,25 +865,29 @@ $('#draw').addEventListener('click', async e => {
 const run = {
   new: newNote, back: close,
   /* 아이패드: 왼쪽 목록을 숨기고 편집 칸을 화면 전체로(다시 누르면 목록이 돌아옴) */
-  wide(b) { const on = app.classList.toggle('full'); if (on && app.classList.contains('set')) { app.classList.remove('set', 'intrash'); if (folder === 'trash') setFolder('all'); }   /* 넓게 볼 때 왼쪽 설정·휴지통 칸은 닫음 */ const e = $('.expb'); e.classList.toggle('shrink', on); e.querySelector('use').setAttribute('href', on ? '#i-shrink' : '#i-exp'); e.setAttribute('aria-label', on ? '목록 보기' : '넓게 보기'); },
-  addTop: async () => { const f = await addFolder(); if (f) setFolder(f); }, addSub: async (up, b) => { const f = await addFolder(typeof up === 'string' ? up : b?.value || subBase || folder); if (f) setFolder(f); }, done() { commit(); document.activeElement?.blur(); }, settings, closeSet, leaveTrash, emptyTrash,
+  wide(b) { const on = app.classList.toggle('full'); if (on) disarm(); const e = $('.expb'); e.classList.toggle('shrink', on); e.querySelector('use').setAttribute('href', on ? '#i-shrink' : '#i-exp'); e.setAttribute('aria-label', on ? '목록 보기' : '넓게 보기'); },
+  addTop: async () => { const f = await addFolder(); if (f && !mob()) setFolder(f); }, addSub: async (up, b) => { const f = await addFolder(typeof up === 'string' ? up : b?.value || subBase || folder); if (f && !dirs) setFolder(f); }, done() { commit(); document.activeElement?.blur(); }, settings, leaveTrash, emptyTrash,
+  sort: b => pickMenu(b, [['name', '제목'], ['recent', '생성일'], ['edit', '편집일']], sortNow(), setSort),
+  editDirs() { armed = ''; editing = !editing; renderDirs(); },
   fmt: b => { const r = b.getBoundingClientRect(); fmt({ left: r.left, right: r.left, top: r.top, bottom: r.bottom }); }, ck: () => list('ck'), img: () => $('#file').click(), attach: () => attach(), draw: () => draw(),
   pin: () => { commit(); if (S.fresh !== openId) act.pin(openId); }, share: () => share(openId),
   more: b => { commit(); const r = b.getBoundingClientRect(); noteMenu(openId, r, true); }
 };
 document.addEventListener('mousedown', e => { if (e.target.closest('.tools,#bar,.tb')) e.preventDefault(); });
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act]'); if (b) { if (S.notes.get(openId)?.d && ['fmt', 'ck', 'img', 'attach', 'draw', 'pin'].includes(b.dataset.act)) return toast('되살린 뒤 고칠 수 있음'); return run[b.dataset.act](b); }
+  const b = e.target.closest('[data-act]'); if (b) { if (S.notes.get(openId)?.d && ['fmt', 'ck', 'img', 'attach', 'draw', 'pin'].includes(b.dataset.act)) return toast('복원한 뒤 고칠 수 있음'); return run[b.dataset.act](b); }
   const fo = e.target.closest('[data-fold]'); if (fo) { setFold(fo.dataset.fold, folds.has(fo.dataset.fold)); navSig = ''; renderNav(); return; }
-  const f = e.target.closest('[data-fd]'); if (f) { const row = f.parentNode; setFolder(row?.classList.contains('chips') && f.classList.contains('on') ? (row.id === 'chips' ? 'all' : row.dataset.up) : f.dataset.fd); }
+  const f = e.target.closest('[data-fd]'); if (f) { const row = f.parentNode; if (row?.id === 'dlist') return; setFolder(row?.classList.contains('sub') && f.classList.contains('on') ? row.dataset.up : f.dataset.fd); }   /* 고른 하위 폴더를 한 번 더 누르면 윗폴더로 */
 });
+/* 두 번 눌러야 지워지는 버튼은 다른 곳을 누르면 풀림 */
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.emptyb,#dlist')) disarm(); }, true);
 let qT; $('#q').addEventListener('input', e => { clearTimeout(qT); qT = setTimeout(() => { query = e.target.value; closeRow(true); render(); }, 60); });
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); });
 addEventListener('keydown', e => {
   const c = e.ctrlKey || e.metaKey;
   if ((c || e.altKey) && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); newNote(); }
-  if (c && e.code === 'KeyF') { e.preventDefault(); $('#q').focus(); $('#q').select(); }
-  if (e.key === 'Escape') { if ($('.pop:not(.out)')) shut(); else if (D) $('[data-d=cancel]').click(); else if (document.activeElement === $('#q')) { query = $('#q').value = ''; render(); $('#q').blur(); } else if (app.classList.contains('set')) closeSet(); else if (phone() && openId) close(); }
+  if (c && e.code === 'KeyF') { e.preventDefault(); if (mob()) { if (app.classList.contains('full')) run.wide(); setPage2memo(); } $('#q').focus(); $('#q').select(); }
+  if (e.key === 'Escape') { if ($('.pop:not(.out)')) shut(); else if (D) $('[data-d=cancel]').click(); else if (document.activeElement === $('#q')) { query = $('#q').value = ''; render(); $('#q').blur(); } else if (editing) run.editDirs(); else if (armB) armOff(); else if (phone() && openId) close(); }
 });
 /* 왼쪽 가장자리에서 밀어 뒤로. 손가락이 어떻게 떨어지든(아이폰이 터치를 가져가도) 꼭 끝까지 가거나 제자리로 돌아오게 함 */
 { let s = null; const ed = $('#ed'), li = $('#list'), edge = $('#edge');
@@ -823,53 +905,19 @@ addEventListener('keydown', e => {
       if (out) close(); ed.style.transform = li.style.transform = ''; ed.offsetWidth; ed.style.transition = li.style.transition = ''; NATIVE()?.slideEnd(out ? 'top' : 'under'); }, 470); };
   edge.addEventListener('pointerup', up); edge.addEventListener('pointercancel', up); edge.addEventListener('lostpointercapture', up); for (const t of ['touchend', 'touchcancel']) document.addEventListener(t, up, true); addEventListener('blur', up); }
 
-/* 휴지통: 왼쪽 가장자리에서 밀어 뒤로 */
-/* 휴지통 → 설정으로 뒤로 넘기기: 휴지통 화면(비우기·뒤로 유리 버튼 포함)이 손가락을 따라가고, 아래의 설정 화면이 같이 들어옴 */
-{ let s = null; const edge = $('#tedge'), li = $('#list');
-  const W = () => innerWidth, lx = d => -0.26 * W() * (1 - d / W()), under = () => app.classList.contains('intrash');
-  edge.addEventListener('pointerdown', e => { s = { x: e.clientX, l: e.clientX, t: e.timeStamp, v: 0, d: 0 }; edge.setPointerCapture(e.pointerId); li.style.transition = setEl.style.transition = 'none'; });
-  edge.addEventListener('pointermove', e => { if (!s) return; s.v = (e.clientX - s.l) / Math.max(1, e.timeStamp - s.t); s.l = e.clientX; s.t = e.timeStamp; s.d = Math.max(0, e.clientX - s.x);
-    li.style.transform = `translate3d(${s.d}px,0,0)`;
-    if (under()) { setEl.style.visibility = 'visible'; setEl.style.zIndex = '0'; li.style.zIndex = '2'; setEl.style.transform = `translate3d(${lx(s.d)}px,0,0)`; if (s.d > 3) { NATIVE()?.slideStart(); NATIVE()?.slide(s.d, lx(s.d)); } } });
-  const up = () => { if (!s) return; const go = s.d > W() * .35 || (s.d > 20 && s.v > .4), moved = s.d > 3; s = null;
-    if (!under()) { li.offsetWidth; li.style.transition = li.style.transform = ''; if (go) leaveTrash(); return; }
-    setEl.style.visibility = 'visible'; setEl.style.zIndex = '0'; li.style.zIndex = '2';
-    const T = 'transform .46s cubic-bezier(.22,1,.36,1)'; li.style.transition = setEl.style.transition = T;
-    li.style.transform = `translate3d(${go ? W() : 0}px,0,0)`; setEl.style.transform = `translate3d(${go ? 0 : lx(0)}px,0,0)`;
-    if (moved) NATIVE()?.slide(go ? W() : 0, go ? 0 : lx(0), .46);
-    setTimeout(() => {
-      li.style.transition = setEl.style.transition = 'none';
-      if (go) { settings(); app.classList.remove('intrash'); if (folder === 'trash') setFolder('all'); }
-      li.style.transform = setEl.style.transform = ''; setEl.style.visibility = setEl.style.zIndex = li.style.zIndex = ''; li.offsetWidth; li.style.transition = setEl.style.transition = '';
-      if (moved) NATIVE()?.slideEnd(go ? 'top' : 'under');
-    }, 470); };
-  edge.addEventListener('pointerup', up); edge.addEventListener('pointercancel', up); edge.addEventListener('lostpointercapture', up); for (const t of ['touchend', 'touchcancel']) document.addEventListener(t, up, true); addEventListener('blur', up); }
-/* 목록: 오른쪽 가장자리에서 왼쪽으로 밀면 방금 나온 메모나 설정으로 다시 들어감 */
+/* 목록: 오른쪽 가장자리에서 왼쪽으로 밀면 방금 나온 메모로 다시 들어감 */
 { let s = null; const edge = $('#fedge');
-  const el = () => fwd?.set ? setEl : $('#ed');
-  edge.addEventListener('pointerdown', e => { if (!fwd) return; s = { x: e.clientX, l: e.clientX, t: e.timeStamp, v: 0, d: 0, el: el() }; edge.setPointerCapture(e.pointerId); s.el.style.transition = 'none'; s.el.style.visibility = 'visible'; s.el.style.transform = `translate3d(${innerWidth}px,0,0)`; });
+  edge.addEventListener('pointerdown', e => { if (!fwd) return; s = { x: e.clientX, l: e.clientX, t: e.timeStamp, v: 0, d: 0, el: $('#ed') }; edge.setPointerCapture(e.pointerId); s.el.style.transition = 'none'; s.el.style.visibility = 'visible'; s.el.style.transform = `translate3d(${innerWidth}px,0,0)`; });
   /* 앞으로 넘기기: 목록 유리는 들어오는 화면이 덮은 만큼 가려지고, 들어온 화면의 유리는 그 화면과 같이 들어옴 */
   edge.addEventListener('pointermove', e => { if (!s) return; s.v = (s.l - e.clientX) / Math.max(1, e.timeStamp - s.t); s.l = e.clientX; s.t = e.timeStamp; s.d = Math.max(0, s.x - e.clientX); s.el.style.transform = `translate3d(${innerWidth - s.d}px,0,0)`; if (s.d > 3) { NATIVE()?.slideStart(); NATIVE()?.slide(innerWidth - s.d, 0); } });
   const up = () => {
-    if (!s) return; const { el } = s, W = innerWidth, f = fwd, ok = (f?.note && S.notes.get(f.note) && !S.notes.get(f.note).d) || f?.set, go = ok && (s.d > W * .35 || (s.d > 20 && s.v > .4)); s = null;
+    if (!s) return; const { el } = s, W = innerWidth, f = fwd, ok = (f?.note && S.notes.get(f.note) && !S.notes.get(f.note).d), go = ok && (s.d > W * .35 || (s.d > 20 && s.v > .4)); s = null;
     el.offsetWidth; el.style.transition = '';
     NATIVE()?.slide(go ? 0 : W, go ? -0.26 * W : 0, .46);
-    if (go && f?.note) openNote(f.note); else if (go && f?.set) settings();
+    if (go && f?.note) openNote(f.note);
     el.style.transform = ''; el.style.visibility = '';
     setTimeout(() => NATIVE()?.slideEnd(go ? 'under' : 'top'), 470);
   };
-  edge.addEventListener('pointerup', up); edge.addEventListener('pointercancel', up); edge.addEventListener('lostpointercapture', up); for (const t of ['touchend', 'touchcancel']) document.addEventListener(t, up, true); addEventListener('blur', up); }
-
-{ let s = null; const edge = $('#sedge');
-  edge.addEventListener('pointerdown', e => { s = { x: e.clientX, l: e.clientX, t: e.timeStamp, v: 0, d: 0 }; edge.setPointerCapture(e.pointerId); setEl.style.transition = 'none'; });
-  const li = $('#list'), W = () => innerWidth, lx = d => -0.26 * W() * (1 - d / W());
-  edge.addEventListener('pointermove', e => { if (!s) return; s.v = (e.clientX - s.l) / Math.max(1, e.timeStamp - s.t); s.l = e.clientX; s.t = e.timeStamp; s.d = Math.max(0, e.clientX - s.x);
-    li.style.transition = 'none'; setEl.style.transform = `translate3d(${s.d}px,0,0)`; li.style.transform = `translate3d(${lx(s.d)}px,0,0)`; if (s.d > 3) { NATIVE()?.slideStart(); NATIVE()?.slide(s.d, lx(s.d)); } });
-  const up = () => { if (!s) return; const go = s.d > W() * .35 || (s.d > 20 && s.v > .4); s = null;
-    const T = 'transform .46s cubic-bezier(.22,1,.36,1)'; setEl.style.transition = li.style.transition = T;
-    setEl.style.transform = `translate3d(${go ? W() : 0}px,0,0)`; li.style.transform = `translate3d(${go ? 0 : lx(0)}px,0,0)`;
-    NATIVE()?.slide(go ? W() : 0, go ? 0 : lx(0), .46);
-    setTimeout(() => { setEl.style.transition = li.style.transition = 'none'; if (go) closeSet(); setEl.style.transform = li.style.transform = ''; setEl.offsetWidth; setEl.style.transition = li.style.transition = ''; NATIVE()?.slideEnd(go ? 'top' : 'under'); }, 470); };
   edge.addEventListener('pointerup', up); edge.addEventListener('pointercancel', up); edge.addEventListener('lostpointercapture', up); for (const t of ['touchend', 'touchcancel']) document.addEventListener(t, up, true); addEventListener('blur', up); }
 
 /* ── 시작 ── */
@@ -880,9 +928,9 @@ setInterval(() => { if (!document.hidden) render(); }, 60000);
 /* 아이폰 앱일 때만 있는 연결(유리 버튼을 화면과 같이 옮기기) */
 function NATIVE() { return window.memoNative?.slideStart ? window.memoNative : null; }
 /* 화면 틀(전체·목록·설정·편집)은 스스로 밀리면 안 됨. 아이폰이 입력칸을 보이게 하려고 틀을 옆으로 밀어 두는 일이 있어 바로 제자리로 돌림 */
-for (const el of [document.scrollingElement, app, $('#list'), setEl, $('#ed')]) el?.addEventListener('scroll', () => { if (el.scrollLeft) el.scrollLeft = 0; if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
-phoneQ.addEventListener('change', () => { closeSet(); closeRow(true); fit(); });
-{ const tab = () => app.classList.toggle('tab', !phone() && !deskQ.matches); tab(); phoneQ.addEventListener('change', tab); deskQ.addEventListener('change', () => { closeSet(); tab(); }); }
+for (const el of [document.scrollingElement, app, $('#list'), $('#ed')]) el?.addEventListener('scroll', () => { if (el.scrollLeft) el.scrollLeft = 0; if (el.scrollTop) el.scrollTop = 0; }, { passive: true });
+phoneQ.addEventListener('change', () => { closeRow(true); fit(); });
+{ const tab = () => { app.classList.toggle('mob', mob()); app.classList.toggle('tab', !phone() && mob()); }; tab(); phoneQ.addEventListener('change', tab); deskQ.addEventListener('change', () => { dirs = false; navSig = ''; tab(); render(); }); }
 ex('defaultParagraphSeparator', 'p'); ex('styleWithCSS', false);
 Store.load(); render(); S.onchange('status');
 { let id; try { id = localStorage.getItem('memo.open'); } catch {} if (id && S.notes.get(id) && !S.notes.get(id).d) { openNote(id); render(); } }

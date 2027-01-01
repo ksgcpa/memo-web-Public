@@ -15,7 +15,7 @@ const Look = (() => {
 })();
 </script>
 <link rel="stylesheet" href="app.css">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon2-192.png"><meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon3-192.png"><meta name="theme-color" content="#000000">
 <style>#ck{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgb(0 0 0/.55)}#ck[hidden]{display:none}#ck>div{width:300px;padding:20px;border-radius:22px;background:var(--card);display:grid;gap:12px;justify-items:center}#ck h2{margin:0;font-size:18px;font-weight:700;line-height:24px}#apple-sign-in-button{min-height:44px;display:grid;place-items:center}#ck-err{margin:0;font-size:13px;line-height:18px;color:var(--red);text-align:center}#ck-err:empty{display:none}#ck-open{height:44px;width:100%;border-radius:22px;background:#fff;color:#000;font-size:15px;font-weight:600}#ck-open[hidden]{display:none}#ck-later{height:44px;width:100%;border-radius:22px;background:var(--soft);font-size:15px;font-weight:600}#apple-sign-out-button{display:none}</style>
 </head>
 <body>
@@ -37,6 +37,10 @@ const Look = (() => {
 <symbol id="i-dir" viewBox="0 0 24 24"><path d="M3 18V6.5A1.5 1.5 0 0 1 4.5 5H9l2.2 2.5h8.3A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/></symbol>
 <symbol id="i-all" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h10"/></symbol>
 <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 11.5 3.8 3.8 0 0 1 17.5 19zM9.5 14.2l2 2 3.5-3.7"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 19V5M4.5 8.5 8 5l3.5 3.5M16 5v14M12.5 15.5 16 19l3.5-3.5"/></symbol>
+<symbol id="i-memo" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><path d="M4 9.5h16M4 14.5h16"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4"/></symbol>
@@ -60,15 +64,21 @@ const Look = (() => {
     <header>
       <button class="ic tback" data-act="leaveTrash" aria-label="뒤로"><svg><use href="#i-back"/></svg></button>
       <h1 id="ltitle">메모</h1>
-      <button class="emptyb" data-act="emptyTrash" hidden>비우기</button>
+      <button class="emptyb" data-act="emptyTrash" hidden>비우기</button><button class="editb" data-act="editDirs">편집</button><button class="ic addb" data-act="addTop" aria-label="새 폴더"><svg><use href="#i-plus"/></svg></button>
       <label class="find"><svg><use href="#i-find"/></svg><input id="q" type="search" placeholder="검색" autocomplete="off" enterkeyhint="search"><kbd>Ctrl F</kbd></label>
-      <button class="ic setb" data-act="settings" aria-label="설정"><svg><use href="#i-set"/></svg></button>
+      <button class="ic setb" data-act="sort" aria-label="정렬"><svg><use href="#i-sort"/></svg></button>
     </header>
     <div id="chips" class="chips"></div>
     <div id="subs" class="chips sub" hidden></div>
     <div id="scr"><div id="rows"></div></div>
-    <div id="tedge"></div><div id="fedge"></div>
+    <div id="dirs"></div>
+    <div id="fedge"></div>
     <button id="fab" data-act="new" aria-label="새 메모"><svg><use href="#i-pen1"/></svg></button>
+    <nav id="tabs" aria-label="화면 바꾸기">
+      <button data-tab="memo"><svg><use href="#i-memo"/></svg><span>메모</span></button>
+      <button data-tab="dirs"><svg><use href="#i-dir"/></svg><span>폴더</span></button>
+      <button data-tab="trash"><svg><use href="#i-del"/></svg><span>휴지통</span></button>
+    </nav>
   </section>
 
   <main id="ed" aria-label="메모 편집">
@@ -103,11 +113,6 @@ const Look = (() => {
     <div id="none"></div>
   </main>
 
-  <section id="set" aria-label="설정">
-    <div id="sedge"></div>
-    <header><button class="ic" data-act="closeSet" aria-label="뒤로"><svg><use href="#i-back"/></svg></button><h1>설정</h1></header>
-    <div id="setb"></div>
-  </section>
 </div>
 
 <div id="draw" hidden>
